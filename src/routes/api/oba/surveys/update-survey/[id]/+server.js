@@ -3,7 +3,18 @@ import { json } from '@sveltejs/kit';
 import { buildURL } from '$lib/urls';
 import { getSidecarBaseURL, warnSidecarNotConfigured } from '$lib/sidecarConfig.js';
 
+// Survey response ids come from Sidecar as plain numbers or UUID-style strings.
+// The id is interpolated into the Sidecar path, so anything outside this set (a
+// dot, a slash, an encoded separator) could move the request to a different
+// endpoint once fetch() normalises the path. Reject it before the URL is built.
+const SURVEY_RESPONSE_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
 export async function POST({ request, params }) {
+	const { id } = params;
+	if (!SURVEY_RESPONSE_ID.test(id ?? '')) {
+		return json({ error: 'Invalid survey response id' }, { status: 400 });
+	}
+
 	// No region path here: the survey_responses endpoints are not region-scoped.
 	const baseURL = getSidecarBaseURL();
 	if (!baseURL) {
@@ -12,10 +23,9 @@ export async function POST({ request, params }) {
 	}
 
 	try {
-		const { id } = params;
 		const body = await request.text();
 
-		const url = buildURL(baseURL, `/survey_responses/${id}`);
+		const url = buildURL(baseURL, `/survey_responses/${encodeURIComponent(id)}`);
 
 		const response = await fetch(url, {
 			method: 'POST',
